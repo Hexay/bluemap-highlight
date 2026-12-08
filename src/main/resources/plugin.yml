@@ -1,0 +1,14 @@
+name: BlueMapHighlight
+version: ${version}
+main: bluemaphighlight.HighlightPlugin
+api-version: "1.21"
+description: Highlights configurable blocks (chests, ores, spawners, ...) as a toggleable 3D layer on BlueMap
+depend: [BlueMap]
+commands:
+  bmhighlight:
+    description: BlueMapHighlight admin commands
+    usage: /bmhighlight <scan|status>
+    permission: bluemaphighlight.admin
+permissions:
+  bluemaphighlight.admin:
+    default: op

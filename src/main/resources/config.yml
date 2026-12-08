@@ -1,0 +1,42 @@
+# BlueMapHighlight
+#
+# Every enabled layer is PUBLIC: its block positions are written as static files into BlueMap's webroot, and anyone
+# who can open the map can download them, whether or not the layer is toggled on in the map's menu.
+
+# Camera distance (blocks) below which blocks are drawn as 3D outlines; farther out, each 512x512 region shows one dot
+# with its count.
+outline-distance: 400
+
+# Seconds a changed chunk waits before it is rescanned (batches bursts of block updates).
+rescan-delay: 2
+
+# Worlds to skip entirely (Bukkit world names).
+excluded-worlds: []
+
+layers:
+  chests:
+    enabled: true
+    name: Chests
+    # Block ids (namespace optional). Block states are ignored: every chest matches regardless of facing/type.
+    blocks: [chest, trapped_chest, barrel]
+    color: "#ffb020"
+    # Shown when a viewer opens the map for the first time; viewers toggle it in the marker menu after that.
+    default-visible: false
+    # Stop recording this layer in a world once it holds this many blocks (logged once).
+    max-blocks: 200000
+
+  spawners:
+    enabled: false
+    name: Spawners
+    blocks: [spawner, trial_spawner]
+    color: "#ff3060"
+    default-visible: false
+    max-blocks: 50000
+
+  diamonds:
+    enabled: false
+    name: Diamond ore
+    blocks: [diamond_ore, deepslate_diamond_ore]
+    color: "#40e0ff"
+    default-visible: false
+    max-blocks: 500000
