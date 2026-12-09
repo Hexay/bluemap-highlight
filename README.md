@@ -1,6 +1,7 @@
 # BlueMapHighlight
 
 [![Build](https://github.com/Hexay/bluemap-highlight/actions/workflows/build.yml/badge.svg)](https://github.com/Hexay/bluemap-highlight/actions/workflows/build.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ![Chest and diamond ore outlines on a BlueMap map, then region dots when zoomed out](docs/images/hero.gif)
 
@@ -184,3 +185,7 @@ Needs JDK 21 or newer.
     `node tools/browser_perf.mjs "http://127.0.0.1:8199/#world"`
 - The Node tools find Chrome on `PATH`, or take `--chrome PATH` / `$CHROME`. `--launcher FILE` /
   `$BMH_CHROME_LAUNCHER` starts it through your own wrapper module instead (see `tools/lib/chrome.mjs`).
+
+## License
+
+[MIT](LICENSE)
