@@ -53,6 +53,7 @@ class RegionScannerTest {
         for (int i = 0; i < payloads.length; i++) {
             int sector = 2 + i;
             region.putInt(slots[i] * 4, (sector << 8) | 1);
+            region.putInt(4096 + slots[i] * 4, 1000 + i);
             region.position(sector * 4096);
             region.putInt(payloads[i].length + 1).put((byte) types[i]).put(payloads[i]);
         }
@@ -67,7 +68,7 @@ class RegionScannerTest {
         assertEquals(1, regions.size());
 
         RegionScanner scanner = new RegionScanner(new ChunkNbtScanner(new BlockMatcher(LAYERS), 1));
-        RegionScanner.RegionResult result = scanner.scan(regions.get(0), () -> false);
+        RegionScanner.RegionResult result = scanner.scan(regions.get(0), RegionScanner.ALL, () -> false);
 
         // region -1,2 → chunk (-32, 64) at slot 0; slot 33 = local (1, 1)
         assertArrayEquals(new int[]{-512 + 1, 2, 1024 + 3}, result.hits()[0].layer(0));
@@ -75,5 +76,22 @@ class RegionScannerTest {
         assertNull(result.hits()[2]);
         assertEquals(1, result.errors());
         assertSame(ChunkHits.EMPTY, result.hits()[5]);
+    }
+
+    @Test
+    void readsOnlyChunksSavedSince(@TempDir Path dir) throws IOException {
+        // header timestamps: slot 0 → 1000 s, slot 33 → 1001 s, slot 2 → 1002 s
+        writeRegion(dir.resolve("r.0.0.mca"));
+        RegionScanner.RegionPath region = RegionScanner.list(dir).get(0);
+        RegionScanner scanner = new RegionScanner(new ChunkNbtScanner(new BlockMatcher(LAYERS), 1));
+
+        RegionScanner.RegionResult result = scanner.scan(region, 1002_500, () -> false);
+        assertNull(result.hits()[0]);
+        assertArrayEquals(new int[]{16 + 4, 5, 16 + 6}, result.hits()[33].layer(0));
+        assertEquals(1, result.errors());
+        assertNull(result.hits()[5]);
+
+        // nothing saved since: the timestamps can't be right, so everything is read
+        assertSame(ChunkHits.EMPTY, scanner.scan(region, 5_000_000, () -> false).hits()[5]);
     }
 }

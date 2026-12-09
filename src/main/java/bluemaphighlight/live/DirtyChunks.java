@@ -57,7 +57,7 @@ public final class DirtyChunks {
                 if (budget-- <= 0) return;
                 it.remove();
                 int x = WorldIndex.keyX(chunk.getKey()), z = WorldIndex.keyZ(chunk.getKey());
-                // an unloaded chunk was already scanned by the unload hook
+                // an unloaded chunk gets saved, and its region file read
                 if (world.isChunkLoaded(x, z)) sink.accept(world.getChunkAt(x, z));
             }
             if (entry.getValue().isEmpty()) worlds.remove();

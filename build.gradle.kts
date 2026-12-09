@@ -34,7 +34,20 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 tasks.test {
-    useJUnitPlatform()
+    useJUnitPlatform { excludeTags("bench") }
+}
+
+// ./gradlew bench -Pbench.dir=<region folder> [-Pbench.jvm=<flag>]
+tasks.register<Test>("bench") {
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("bench") }
+    val dir = providers.gradleProperty("bench.dir")
+    val jvm = providers.gradleProperty("bench.jvm")
+    systemProperty("bench.dir", dir.getOrElse(""))
+    if (jvm.isPresent) jvmArgs(jvm.get())
+    outputs.upToDateWhen { false }
+    testLogging { showStandardStreams = true }
 }
 
 tasks.processResources {

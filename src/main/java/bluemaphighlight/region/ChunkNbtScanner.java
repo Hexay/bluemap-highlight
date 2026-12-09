@@ -72,22 +72,34 @@ public final class ChunkNbtScanner {
             return;
         }
         int bits = Math.max(4, 32 - Integer.numberOfLeadingZeros(palette.size() - 1));
+        if (spanning) {
+            unpackSpanning(hits, masks, data, bits, baseX, baseY, baseZ);
+            return;
+        }
         long valueMask = (1L << bits) - 1;
         int perLong = 64 / bits;
-        for (int i = 0; i < 4096; i++) {
-            int paletteIndex;
-            if (spanning) {
-                long bit = (long) i * bits;
-                int word = (int) (bit >>> 6), offset = (int) (bit & 63);
-                if (word >= data.length) break;
-                long value = data[word] >>> offset;
-                if (offset + bits > 64 && word + 1 < data.length) value |= data[word + 1] << (64 - offset);
-                paletteIndex = (int) (value & valueMask);
-            } else {
-                int word = i / perLong;
-                if (word >= data.length) break;
-                paletteIndex = (int) ((data[word] >>> ((i % perLong) * bits)) & valueMask);
+        for (int w = 0, i = 0; w < data.length && i < 4096; w++) {
+            long word = data[w];
+            for (int k = 0; k < perLong && i < 4096; k++, i++, word >>>= bits) {
+                int paletteIndex = (int) (word & valueMask);
+                if (paletteIndex < masks.length && masks[paletteIndex] != 0) {
+                    hits.add(masks[paletteIndex], baseX + (i & 15), baseY + (i >> 8), baseZ + ((i >> 4) & 15));
+                }
             }
+        }
+    }
+
+    /** Before 1.16 entries were packed back to back, one may span two longs. */
+    private static void unpackSpanning(ChunkHits.Builder hits, long[] masks, long[] data, int bits, int baseX,
+                                       int baseY, int baseZ) {
+        long valueMask = (1L << bits) - 1;
+        for (int i = 0; i < 4096; i++) {
+            long bit = (long) i * bits;
+            int word = (int) (bit >>> 6), offset = (int) (bit & 63);
+            if (word >= data.length) break;
+            long value = data[word] >>> offset;
+            if (offset + bits > 64 && word + 1 < data.length) value |= data[word + 1] << (64 - offset);
+            int paletteIndex = (int) (value & valueMask);
             if (paletteIndex < masks.length && masks[paletteIndex] != 0) {
                 hits.add(masks[paletteIndex], baseX + (i & 15), baseY + (i >> 8), baseZ + ((i >> 4) & 15));
             }

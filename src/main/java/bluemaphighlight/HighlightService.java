@@ -29,6 +29,7 @@ import de.bluecolored.bluemap.api.BlueMapMap;
 import de.bluecolored.bluemap.api.BlueMapWorld;
 
 import bluemaphighlight.config.HighlightConfig;
+import bluemaphighlight.live.LiveStats;
 import bluemaphighlight.live.SnapshotScanner;
 import bluemaphighlight.match.BlockMatcher;
 import bluemaphighlight.model.RegionSummary;
@@ -46,11 +47,12 @@ import bluemaphighlight.web.RegionDots;
 final class HighlightService {
 
     private static final long FLUSH_SECONDS = 3;
+    private static final long SAVED_SCAN_SECONDS = 20;
 
     private final HighlightConfig config;
     private final Logger log;
     private final Path stateFolder;
-    private final SnapshotScanner snapshots;
+    final SnapshotScanner snapshots;
     private final RegionScanner regions;
     private final RegionDots dots;
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(
@@ -60,6 +62,7 @@ final class HighlightService {
     private final Map<UUID, WorldState> worlds = new ConcurrentHashMap<>();
     private final AtomicInteger pendingRegions = new AtomicInteger();
     private final Consumer<String> warn;
+    final LiveStats stats = new LiveStats();
     private volatile boolean closed;
     private WebStore store;
 
@@ -73,10 +76,11 @@ final class HighlightService {
         this.regions = new RegionScanner(new ChunkNbtScanner(matcher, config.layers().size()));
         this.dots = new RegionDots(config.layers(), config.outlineDistance());
         worker.scheduleWithFixedDelay(this::flush, FLUSH_SECONDS, FLUSH_SECONDS, TimeUnit.SECONDS);
+        worker.scheduleWithFixedDelay(this::scanSaved, SAVED_SCAN_SECONDS, SAVED_SCAN_SECONDS, TimeUnit.SECONDS);
     }
 
     /** Server thread. Installs the web client, creates the marker sets and (first time) loads and scans worlds. */
-    void attach(BlueMapAPI api, InputStream script, Consumer<World> markLoadedChunks) {
+    void attach(BlueMapAPI api, InputStream script) {
         Map<UUID, List<BlueMapMap>> mapsByWorld = new HashMap<>();
         Map<String, String> mapDirs = new HashMap<>();
         List<WorldState> fresh = new ArrayList<>();
@@ -110,7 +114,6 @@ final class HighlightService {
             }
         });
         api.getWebApp().registerScript(WebStore.SCRIPT_URL);
-        fresh.forEach(ws -> markLoadedChunks.accept(Bukkit.getWorld(ws.uid)));
     }
 
     /** BlueMap is going away (reload/shutdown): stop writing until the next {@link #attach}. */
@@ -125,34 +128,60 @@ final class HighlightService {
     private void start(WorldState ws) {
         try {
             List<RegionPath> changed = ws.restore(store, config.scanFingerprint(), config.layers(), warn);
-            queueScans(ws, changed);
+            changed.forEach(file -> queueScan(ws, file, RegionScanner.ALL));
             if (!changed.isEmpty()) log.info("Scanning " + changed.size() + " region files of '" + ws.name + "'");
         } catch (IOException | RuntimeException e) {
             log.log(Level.SEVERE, "Could not load highlights of world '" + ws.name + "'", e);
         }
     }
 
-    private void queueScans(WorldState ws, List<RegionPath> files) {
-        pendingRegions.addAndGet(files.size());
-        for (RegionPath file : files) {
-            scanner.execute(() -> {
-                try {
-                    RegionScanner.RegionResult result = regions.scan(file, () -> closed);
-                    if (result != null) worker.execute(() -> ws.apply(result, warn));
-                } catch (IOException e) {
-                    log.warning("Could not read " + file.path() + ": " + e.getMessage());
-                } finally {
-                    pendingRegions.decrementAndGet();
-                }
+    /** Worker thread. Reads the chunks of {@code file} saved since {@code sinceMillis} on the scan thread. */
+    private void queueScan(WorldState ws, RegionPath file, long sinceMillis) {
+        if (!ws.queued.add(file.fileName())) return;
+        pendingRegions.incrementAndGet();
+        scanner.execute(() -> {
+            RegionScanner.RegionResult result = null;
+            try {
+                result = regions.scan(file, sinceMillis, () -> closed);
+            } catch (IOException e) {
+                log.warning("Could not read " + file.path() + ": " + e.getMessage());
+            } finally {
+                pendingRegions.decrementAndGet();
+            }
+            RegionScanner.RegionResult done = result;
+            worker.execute(() -> {
+                ws.queued.remove(file.fileName());
+                if (done != null) ws.apply(done, warn);
             });
+        });
+    }
+
+    /** Worker thread: picks up chunks the server saved since their last scan, whatever changed them. */
+    private void scanSaved() {
+        for (WorldState ws : worlds.values()) {
+            try {
+                for (RegionPath file : ws.changedFiles()) queueScan(ws, file, ws.scannedAt(file));
+            } catch (IOException | RuntimeException e) {
+                log.warning("Could not list region files of '" + ws.name + "': " + e.getMessage());
+            }
         }
+    }
+
+    /** Server thread: the chunk's next save is newer than any live scan of it, so let that through. */
+    void chunkUnloaded(Chunk chunk) {
+        WorldState ws = worlds.get(chunk.getWorld().getUID());
+        if (ws == null || closed) return;
+        int x = chunk.getX(), z = chunk.getZ();
+        worker.execute(() -> ws.index.forgetLive(x, z));
     }
 
     /** Server thread: snapshot a chunk now and rescan it on the worker. */
     void scanChunk(Chunk chunk) {
         WorldState ws = worlds.get(chunk.getWorld().getUID());
         if (ws == null || closed) return;
+        long t0 = System.nanoTime();
         ChunkSnapshot snapshot = chunk.getChunkSnapshot(false, false, false);
+        stats.snapshot(System.nanoTime() - t0);
         worker.execute(() -> ws.index.putLive(snapshot.getX(), snapshot.getZ(),
                 snapshots.scan(snapshot, ws.minY, ws.maxY), warn));
     }
@@ -161,7 +190,7 @@ final class HighlightService {
     void rescanAll() {
         worker.execute(() -> worlds.values().forEach(ws -> {
             try {
-                queueScans(ws, RegionScanner.list(ws.regionDir));
+                for (RegionPath file : RegionScanner.list(ws.regionDir)) queueScan(ws, file, RegionScanner.ALL);
             } catch (IOException e) {
                 log.warning("Could not list region files of '" + ws.name + "': " + e.getMessage());
             }
@@ -171,6 +200,7 @@ final class HighlightService {
     List<String> status() {
         List<String> lines = new ArrayList<>();
         lines.add("Region files waiting to be scanned: " + pendingRegions.get());
+        lines.add(stats.summary());
         for (WorldState ws : worlds.values()) {
             StringBuilder sb = new StringBuilder(ws.name).append(':');
             config.layers().forEach(l -> sb.append(' ').append(l.id()).append('=').append(ws.index.total(l.index())));

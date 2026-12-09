@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,6 +34,8 @@ final class WorldState {
     final WorldIndex index;
     final Path scanStateFile;
     final Map<Long, Long> versions = new HashMap<>();
+    /** Region files waiting for or in a scan. */
+    final Set<String> queued = new HashSet<>();
     Collection<BlueMapMap> maps = List.of();
     ScanState scanState;
     boolean scanStateDirty;
@@ -96,13 +99,26 @@ final class WorldState {
         for (int i = 0; i < 1024; i++) index.putSaved(baseX + (i & 31), baseZ + (i >> 5), ChunkHits.EMPTY, warn);
     }
 
+    /** Region files written since their last scan; empty before {@link #restore}. */
+    List<RegionPath> changedFiles() throws IOException {
+        if (scanState == null) return List.of();
+        return RegionScanner.list(regionDir).stream()
+                .filter(f -> !Long.valueOf(f.mtime()).equals(scanState.mtimes.get(f.fileName()))).toList();
+    }
+
+    /** When {@code file} was last scanned completely (its mtime then), or {@link RegionScanner#ALL} if never. */
+    long scannedAt(RegionPath file) {
+        Long mtime = scanState.mtimes.get(file.fileName());
+        return mtime == null ? RegionScanner.ALL : mtime;
+    }
+
     void apply(RegionResult result, Consumer<String> warn) {
         RegionPath region = result.region();
         for (int i = 0; i < 1024; i++) {
             ChunkHits hits = result.hits()[i];
             if (hits != null) index.putSaved(region.x() * 32 + (i & 31), region.z() * 32 + (i >> 5), hits, warn);
         }
-        // a region with unreadable chunks is rescanned on the next start
+        // a region with unreadable chunks is read whole on the next pass
         if (result.errors() == 0) scanState.mtimes.put(region.fileName(), region.mtime());
         else scanState.mtimes.remove(region.fileName());
         scanStateDirty = true;

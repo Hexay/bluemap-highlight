@@ -3,8 +3,6 @@ package bluemaphighlight;
 import java.util.List;
 import java.util.function.Consumer;
 
-import org.bukkit.Chunk;
-import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -40,8 +38,8 @@ public final class HighlightPlugin extends JavaPlugin {
         warnUnknownBlocks(config.layers());
         service = new HighlightService(config, getLogger(), getDataFolder().toPath().resolve("state"));
         dirty = new DirtyChunks(config.rescanDelaySeconds(), service::scanChunk);
-        getServer().getPluginManager().registerEvents(
-                new ChangeListener(dirty, config.excludedWorlds(), service::scanChunk), this);
+        getServer().getPluginManager().registerEvents(new ChangeListener(dirty, config.excludedWorlds(),
+                service::chunkUnloaded, service.snapshots, service.stats), this);
         getServer().getScheduler().runTaskTimer(this, dirty::tick, 1, 1);
         BlueMapAPI.onEnable(onEnable);
         BlueMapAPI.onDisable(onDisable);
@@ -49,12 +47,7 @@ public final class HighlightPlugin extends JavaPlugin {
 
     private void attach(BlueMapAPI api) {
         if (service == null) return;
-        service.attach(api, getResource("web/highlight.js"), this::markLoadedChunks);
-    }
-
-    private void markLoadedChunks(World world) {
-        if (world == null) return;
-        for (Chunk chunk : world.getLoadedChunks()) dirty.mark(world, chunk.getX(), chunk.getZ());
+        service.attach(api, getResource("web/highlight.js"));
     }
 
     private void warnUnknownBlocks(List<Layer> layers) {

@@ -54,6 +54,11 @@ public final class WorldIndex {
         put(chunkX, chunkZ, hits, warn);
     }
 
+    /** The chunk was unloaded: its next save holds everything its live scans saw, so region-file results count again. */
+    public void forgetLive(int chunkX, int chunkZ) {
+        liveChunks.remove(key(chunkX, chunkZ));
+    }
+
     /** Replaces a chunk's hits from its region file, unless a live scan already superseded it. */
     public void putSaved(int chunkX, int chunkZ, ChunkHits hits, Consumer<String> warn) {
         if (!liveChunks.contains(key(chunkX, chunkZ))) put(chunkX, chunkZ, hits, warn);

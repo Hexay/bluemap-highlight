@@ -4,7 +4,7 @@
 
 Downloads Paper and BlueMap into run/cache, starts a fresh server in run/server (JDK 25: $JAVA_HOME or ~/.jdks/temurin-25)
 and checks: region-file backfill (diamond ore of the generated world), live place/break, a change without events
-(/fill) caught on chunk unload, restore after restart, and the files and markers the webapp reads.
+(/fill) read from the region file once the chunk unloads, restore after restart, and the files and markers the webapp reads.
 `--serve` instead keeps a rendered test scene up for tools/browser_check.mjs and tools/capture_hero.mjs.
 """
 import argparse
@@ -64,10 +64,10 @@ def check(name, ok, detail=""):
 
 
 class Server:
-    def __init__(self):
+    def __init__(self, jvm=()):
         self.lines, self.cursor, self.done = [], 0, False
         self.cv = threading.Condition()
-        self.proc = subprocess.Popen([java(), "-Xmx2G", "-jar", str(SERVER / PAPER[0]), "--nogui"], cwd=SERVER,
+        self.proc = subprocess.Popen([java(), "-Xmx2G", *jvm, "-jar", str(SERVER / PAPER[0]), "--nogui"], cwd=SERVER,
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      text=True, bufsize=1, errors="replace")
         self.log = open(SERVER / "e2e-console.log", "a")
@@ -207,7 +207,7 @@ def run(args):
     cfg = json.loads((DATA / "config.json").read_text())
     check("config maps world map", cfg.get("maps", {}).get("world") == "world", str(cfg.get("maps")))
 
-    # /setblock and /fill fire no block events: only the unload snapshot sees them
+    # /setblock and /fill fire no block events: only the region file, once the unload saved it, has them
     s.send("forceload add 0 0")
     s.send("setblock 5 200 5 minecraft:chest")
     s.send("fill 6 201 6 6 201 6 minecraft:trapped_chest")

@@ -28,6 +28,10 @@ public final class SnapshotScanner {
         return material != null && material.isBlock();
     }
 
+    public boolean matches(Material material) {
+        return masksByMaterial[material.ordinal()] != 0;
+    }
+
     public ChunkHits scan(ChunkSnapshot snapshot, int minY, int maxY) {
         ChunkHits.Builder hits = new ChunkHits.Builder(layers);
         int baseX = snapshot.getX() << 4, baseZ = snapshot.getZ() << 4;

@@ -110,7 +110,7 @@ An invalid config disables the plugin and names the problem in the server log.
 
 | Command | Permission | What it does |
 |---|---|---|
-| `/bmhighlight status` | `bluemaphighlight.admin` | Region files still waiting to be scanned, and blocks found per world and layer. |
+| `/bmhighlight status` | `bluemaphighlight.admin` | Region files still waiting to be scanned, live-update cost on the server thread, and blocks found per world and layer. |
 | `/bmhighlight scan` | `bluemaphighlight.admin` | Rescans every region file, e.g. after editing a world while the server was off. |
 
 `bluemaphighlight.admin` defaults to ops.
@@ -120,8 +120,8 @@ An invalid config disables the plugin and names the problem in the server log.
 | Source | When | Notes |
 |---|---|---|
 | Region files (`.mca`) | Startup, `/bmhighlight scan` | Read on a background thread; chunks are never loaded. Only files changed since their last scan are read. |
-| Chunk snapshot | A few seconds (`rescan-delay`) after block events: place, break, explosions, pistons, fluids, growth, … | The whole chunk is rescanned, so missed details correct themselves. |
-| Chunk snapshot | Chunk unload, newly generated chunks | Catches changes that fire no event: WorldEdit, `/fill`, other plugins. |
+| Region files (`.mca`) | Every 20 s, for files the server wrote since | Only chunks saved since (per-chunk save time in the file header). Catches everything that reaches disk: new chunks, WorldEdit, `/fill`, other plugins, with the same delay as BlueMap's own map updates. |
+| Chunk snapshot | A few seconds (`rescan-delay`) after a block event that places, breaks or moves a highlighted block | Shows player changes before the chunk is saved. Events that don't touch a highlighted block cost a lookup and nothing else. |
 
 Results go to `<webroot>/assets/bluemap-highlight/`:
 
@@ -144,8 +144,12 @@ the outlines too. The region dots are ordinary BlueMap POI markers. Scan bookkee
 **Can I restrict a layer to staff?** No. The data is static files next to the map. Protect the whole map (reverse proxy
 with a login) if the positions are sensitive.
 
-**A change made with WorldEdit or `/fill` isn't showing.** Changes without block events are picked up when the chunk
-unloads, or by `/bmhighlight scan` after a save.
+**A change made with WorldEdit or `/fill` isn't showing.** Changes without block events show up once the server saves
+the chunk: when it unloads, or at the next autosave. The map's own tiles update at the same moment.
+
+**What does it cost the server?** The server thread only handles block events (a table lookup each) and copies a
+chunk (tens of µs) when a highlighted block changed; region files are read on a background thread.
+`/bmhighlight status` shows the totals.
 
 **Can I highlight stone or water?** Keep layers to rare blocks. Every block is a line in a file that browsers
 download and a box they draw; `max-blocks` caps each layer per world and logs once when it is reached.
@@ -171,5 +175,12 @@ Needs JDK 21 or newer.
   `--no-client` blocks `highlight.js` for a control screenshot.
 - README images, from the same scene (needs gifski or ffmpeg):
   `node tools/capture_hero.mjs "http://127.0.0.1:8199/#world"`
-- Both Node tools find Chrome on `PATH`, or take `--chrome PATH` / `$CHROME`. `--launcher FILE` /
+- Performance:
+  - Server thread under load (new chunks, unload storms, fluids/sand/TNT), JFR at 1 ms:
+    `JAVA_HOME=<jdk 25> python3 tools/perf_paper.py [--label NAME] [--jar JAR]` → `run/perf/<label>.txt`
+  - Region-file throughput: `./gradlew bench -Pbench.dir=<world>/region`
+  - Browser frame times with a heavy layer: on the `--serve` scene run
+    `python3 tools/perf/synth_layer.py run/server/bluemap/web --count 50000`, then
+    `node tools/browser_perf.mjs "http://127.0.0.1:8199/#world"`
+- The Node tools find Chrome on `PATH`, or take `--chrome PATH` / `$CHROME`. `--launcher FILE` /
   `$BMH_CHROME_LAUNCHER` starts it through your own wrapper module instead (see `tools/lib/chrome.mjs`).
