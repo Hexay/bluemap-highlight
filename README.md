@@ -57,6 +57,10 @@ or `max-blocks`, or adding or removing a layer, rescans all region files.
 # with its count.
 outline-distance: 400
 
+# Outlines are only drawn within this many blocks (horizontally) of the point the camera looks at, which keeps large
+# layers fast in the browser.
+draw-distance: 256
+
 # Seconds a changed chunk waits before it is rescanned (batches bursts of block updates).
 rescan-delay: 2
 
@@ -95,6 +99,7 @@ layers:
 | Key | Default | Notes |
 |---|---|---|
 | `outline-distance` | `400` | Minimum 16. Larger values make browsers load and draw more blocks at once. |
+| `draw-distance` | `256` | Minimum 32. Outlines are drawn in 64×64-block cells; a cell is drawn when any part of it is within this radius of the camera's target. |
 | `rescan-delay` | `2` | Seconds; 0 rescans on the next tick. |
 | `excluded-worlds` | `[]` | Bukkit world names, e.g. `[world_the_end]`. |
 | `layers.<id>` | | The id may use `a-z`, `0-9`, `_` and `-`. Add as many layers as you like, up to 64 enabled. |
@@ -132,8 +137,8 @@ Results go to `<webroot>/assets/bluemap-highlight/`:
 - `highlight.js`, `dot-<layer>.svg`
 
 `highlight.js` is registered with BlueMap's web app through BlueMapAPI. It loads the region files near the camera and
-draws one merged mesh per region and layer inside the layer's marker set, which is why the marker menu toggle hides
-the outlines too. The region dots are ordinary BlueMap POI markers. Scan bookkeeping lives in
+draws one merged mesh per 64×64-block cell and layer inside the layer's marker set, which is why the marker menu
+toggle hides the outlines too. Only cells within `draw-distance` of the camera's target are drawn. The region dots are ordinary BlueMap POI markers. Scan bookkeeping lives in
 `plugins/BlueMapHighlight/state/`, outside the webroot.
 
 ## FAQ and limits

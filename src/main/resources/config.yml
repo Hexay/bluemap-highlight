@@ -7,6 +7,10 @@
 # with its count.
 outline-distance: 400
 
+# Outlines are only drawn within this many blocks (horizontally) of the point the camera looks at, which keeps large
+# layers fast in the browser.
+draw-distance: 256
+
 # Seconds a changed chunk waits before it is rescanned (batches bursts of block updates).
 rescan-delay: 2
 

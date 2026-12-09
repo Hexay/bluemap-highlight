@@ -59,6 +59,7 @@ public final class WebStore {
         }
         JsonObject json = new JsonObject();
         json.addProperty("outlineDistance", config.outlineDistance());
+        json.addProperty("drawDistance", config.drawDistance());
         JsonArray layers = new JsonArray();
         for (Layer layer : config.layers()) {
             JsonObject l = new JsonObject();

@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 
-public record HighlightConfig(int outlineDistance, int rescanDelaySeconds, Set<String> excludedWorlds,
+public record HighlightConfig(int outlineDistance, int drawDistance, int rescanDelaySeconds, Set<String> excludedWorlds,
                               List<Layer> layers) {
 
     /** Layer masks are {@code long}s. */
@@ -30,6 +30,7 @@ public record HighlightConfig(int outlineDistance, int rescanDelaySeconds, Set<S
         if (layers.size() > MAX_LAYERS) throw new IllegalArgumentException("at most " + MAX_LAYERS + " enabled layers");
         return new HighlightConfig(
                 Math.max(16, config.getInt("outline-distance", 400)),
+                Math.max(32, config.getInt("draw-distance", 256)),
                 Math.max(0, config.getInt("rescan-delay", 2)),
                 Set.copyOf(config.getStringList("excluded-worlds")),
                 List.copyOf(layers));

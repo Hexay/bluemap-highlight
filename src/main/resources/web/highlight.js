@@ -6,6 +6,7 @@
   const TICK_MS = 250;
   const INDEX_REFRESH_MS = 15000;
   const EXPAND = 0.02;
+  const CELL = 64;
 
   const VERTEX = `
 #include <common>
@@ -50,6 +51,9 @@ void main() {
   let three = null;
   let materials = null; // layer id → [material per pass]
   let view = null; // the current map: { mapId, dir, versions, indexAt, regions: Map<key, region> }
+
+  // config.json from plugin versions before draw-distance has none
+  const drawDistance = () => config.drawDistance ?? Math.max(config.outlineDistance * 1.5, 256);
 
   const fetchJson = (url) =>
     fetch(url, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -129,17 +133,37 @@ void main() {
     return g;
   }
 
-  function buildLayer(key, layer, xyz) {
-    const [rx, rz] = key.split(",").map(Number);
-    const geometry = boxGeometry(xyz, rx * REGION, rz * REGION);
-    return materials.get(layer.id).map((material, pass) => {
-      const mesh = new three.Mesh(geometry, material);
-      mesh.position.set(rx * REGION, 0, rz * REGION);
-      mesh.renderOrder = PASSES[pass].renderOrder;
-      mesh.raycast = () => {}; // keep clicks for the map and markers
-      mesh.userData.markerSet = layer.markerSet;
-      return mesh;
-    });
+  // one geometry per CELL×CELL column of the region, so only cells within draw distance are drawn
+  function buildLayer(layer, xyz) {
+    const cells = new Map();
+    for (let b = 0; b < xyz.length; b += 3) {
+      const key = `${Math.floor(xyz[b] / CELL)},${Math.floor(xyz[b + 2] / CELL)}`;
+      const cell = cells.get(key) ?? [];
+      cell.push(xyz[b], xyz[b + 1], xyz[b + 2]);
+      cells.set(key, cell);
+    }
+    const meshes = [];
+    for (const [key, cellXyz] of cells) {
+      const [x0, z0] = key.split(",").map((c) => Number(c) * CELL);
+      const geometry = boxGeometry(cellXyz, x0, z0);
+      materials.get(layer.id).forEach((material, pass) => {
+        const mesh = new three.Mesh(geometry, material);
+        mesh.position.set(x0, 0, z0);
+        mesh.renderOrder = PASSES[pass].renderOrder;
+        mesh.raycast = () => {}; // keep clicks for the map and markers
+        mesh.userData.markerSet = layer.markerSet;
+        meshes.push(mesh);
+      });
+    }
+    return meshes;
+  }
+
+  // horizontal distance from (cx, cz) to the nearest point of the mesh's cell
+  function cellDistance(mesh, cx, cz) {
+    const { x, z } = mesh.position;
+    const dx = Math.max(x - cx, 0, cx - (x + CELL));
+    const dz = Math.max(z - cz, 0, cz - (z + CELL));
+    return Math.hypot(dx, dz);
   }
 
   // a layer's meshes are built the first time its marker set is shown: hidden layers cost a download, nothing more
@@ -148,7 +172,7 @@ void main() {
       if (region.built.has(layer.id) || !root?.markerSets?.get(layer.markerSet)?.visible) continue;
       region.built.add(layer.id);
       const xyz = region.data?.[layer.id];
-      if (xyz?.length) region.meshes.push(...buildLayer(region.key, layer, xyz));
+      if (xyz?.length) region.meshes.push(...buildLayer(layer, xyz));
     }
   }
 
@@ -187,9 +211,9 @@ void main() {
     region.version = version;
   }
 
-  // regions within reach of the camera target are loaded, farther ones dropped
+  // regions within reach of the camera target are loaded (with a margin against pop-in while panning), farther dropped
   function syncRegions(v, cx, cz, near) {
-    const reach = Math.max(config.outlineDistance * 1.5, 256);
+    const reach = drawDistance() + 2 * CELL;
     for (const [key, version] of Object.entries(near ? v.versions : {})) {
       const [rx, rz] = key.split(",").map(Number);
       const dx = Math.max(rx * REGION - cx, 0, cx - (rx + 1) * REGION);
@@ -209,8 +233,9 @@ void main() {
   }
 
   // outlines live inside their layer's marker set, so the webapp's marker toggle shows and hides them
-  function attachMeshes(v, root, near) {
+  function attachMeshes(v, root, near, cx, cz) {
     let changed = false;
+    const limit = drawDistance();
     for (const region of v.regions.values()) {
       if (near) buildShown(region, root);
       for (const mesh of region.meshes) {
@@ -220,8 +245,9 @@ void main() {
           set.add(mesh);
           changed = true;
         }
-        if (mesh.visible !== near) {
-          mesh.visible = near;
+        const visible = near && cellDistance(mesh, cx, cz) <= limit;
+        if (mesh.visible !== visible) {
+          mesh.visible = visible;
           changed = true;
         }
       }
@@ -248,8 +274,9 @@ void main() {
     if (Date.now() - view.indexAt > INDEX_REFRESH_MS) refreshIndex(view);
     const controls = viewer.controlsManager;
     const near = controls.distance < config.outlineDistance;
-    syncRegions(view, controls.position.x, controls.position.z, near);
-    if (attachMeshes(view, viewer.markers, near)) viewer.redraw?.();
+    const { x, z } = controls.position;
+    syncRegions(view, x, z, near);
+    if (attachMeshes(view, viewer.markers, near, x, z)) viewer.redraw?.();
   }
 
   fetchJson(`${BASE}config.json`).then((c) => {
