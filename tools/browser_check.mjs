@@ -46,7 +46,9 @@ const PIXELS = (rgb, tol) => `new Promise((resolve) => requestAnimationFrame(() 
   resolve(n);
 })))`;
 
-const DOTS = `[...document.querySelectorAll("img")].filter((i) => i.src.includes("bluemap-highlight/dot-")
+const SET_VISIBLE = (id) => `window.bluemap.mapViewer.markers.markerSets.get(${JSON.stringify(id)})?.visible`;
+
+const DOTS =`[...document.querySelectorAll("img")].filter((i) => i.src.includes("bluemap-highlight/dot-")
   && i.offsetParent !== null && getComputedStyle(i.closest(".bm-marker-html") ?? i).opacity !== "0").length`;
 
 mkdirSync(outDir, { recursive: true });
@@ -82,17 +84,19 @@ process.exit(results.every(Boolean) ? 0 : 1);
 
 async function checkLayer(evaluate, shot) {
   await evaluate(aim(center, { distance: 45, angle: 0.9 }));
-  const meshes = await evaluate(MESHES);
-  const chests = meshes.filter((m) => m.set === "bluemap-highlight-chests");
-  check("chest meshes built", chests.length >= 2 && chests.some((m) => m.boxes >= 6), JSON.stringify(chests));
-  check("meshes parented to their marker set", meshes.length > 0 && meshes.every((m) => m.inSet));
-  check("layer hidden by default", chests.every((m) => !m.setVisible));
+  // hidden layers are downloaded but not built
+  check("layer hidden by default, nothing built", (await evaluate(MESHES)).length === 0
+    && (await evaluate(SET_VISIBLE("bluemap-highlight-chests"))) === false);
   const orange = [255, 176, 32];
   const before = await evaluate(PIXELS(orange, 40));
   await shot("1-hidden.png");
 
   check("toggle chests on", await evaluate(setVisible("bluemap-highlight-chests", true)));
   await evaluate(aim(center, { distance: 44, angle: 0.9 }));
+  const meshes = await evaluate(MESHES);
+  const chests = meshes.filter((m) => m.set === "bluemap-highlight-chests");
+  check("chest meshes built", chests.length >= 2 && chests.some((m) => m.boxes >= 6), JSON.stringify(chests));
+  check("meshes parented to their marker set", meshes.length > 0 && meshes.every((m) => m.inSet));
   const after = await evaluate(PIXELS(orange, 40));
   // a chest is ~10 px across from here; the scene has 7
   check("outlines drawn in layer color", after >= 50 && after > before * 4, `${before} → ${after} px`);

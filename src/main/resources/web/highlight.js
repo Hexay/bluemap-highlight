@@ -129,23 +129,27 @@ void main() {
     return g;
   }
 
-  function buildRegion(key, data) {
+  function buildLayer(key, layer, xyz) {
     const [rx, rz] = key.split(",").map(Number);
-    const meshes = [];
+    const geometry = boxGeometry(xyz, rx * REGION, rz * REGION);
+    return materials.get(layer.id).map((material, pass) => {
+      const mesh = new three.Mesh(geometry, material);
+      mesh.position.set(rx * REGION, 0, rz * REGION);
+      mesh.renderOrder = PASSES[pass].renderOrder;
+      mesh.raycast = () => {}; // keep clicks for the map and markers
+      mesh.userData.markerSet = layer.markerSet;
+      return mesh;
+    });
+  }
+
+  // a layer's meshes are built the first time its marker set is shown: hidden layers cost a download, nothing more
+  function buildShown(region, root) {
     for (const layer of config.layers) {
-      const xyz = data[layer.id];
-      if (!xyz?.length) continue;
-      const geometry = boxGeometry(xyz, rx * REGION, rz * REGION);
-      materials.get(layer.id).forEach((material, pass) => {
-        const mesh = new three.Mesh(geometry, material);
-        mesh.position.set(rx * REGION, 0, rz * REGION);
-        mesh.renderOrder = PASSES[pass].renderOrder;
-        mesh.raycast = () => {}; // keep clicks for the map and markers
-        mesh.userData.markerSet = layer.markerSet;
-        meshes.push(mesh);
-      });
+      if (region.built.has(layer.id) || !root?.markerSets?.get(layer.markerSet)?.visible) continue;
+      region.built.add(layer.id);
+      const xyz = region.data?.[layer.id];
+      if (xyz?.length) region.meshes.push(...buildLayer(region.key, layer, xyz));
     }
-    return meshes;
   }
 
   function disposeRegion(region) {
@@ -156,6 +160,7 @@ void main() {
     }
     geometries.forEach((g) => g.dispose());
     region.meshes = [];
+    region.built = new Set();
   }
 
   function resetView() {
@@ -170,7 +175,7 @@ void main() {
   }
 
   async function loadRegion(v, key, version) {
-    const region = v.regions.get(key) ?? { version: null, meshes: [] };
+    const region = v.regions.get(key) ?? { key, version: null, data: null, meshes: [], built: new Set() };
     region.loading = true;
     v.regions.set(key, region);
     const [rx, rz] = key.split(",");
@@ -178,7 +183,7 @@ void main() {
     region.loading = false;
     if (view !== v || !data) return;
     disposeRegion(region);
-    region.meshes = buildRegion(key, data);
+    region.data = data;
     region.version = version;
   }
 
@@ -207,6 +212,7 @@ void main() {
   function attachMeshes(v, root, near) {
     let changed = false;
     for (const region of v.regions.values()) {
+      if (near) buildShown(region, root);
       for (const mesh of region.meshes) {
         const set = root?.markerSets?.get(mesh.userData.markerSet);
         if (set && mesh.parent !== set) {
