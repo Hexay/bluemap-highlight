@@ -1,0 +1,29 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew build --console=plain
+      - name: Tag matches build version
+        run: |
+          jar=$(ls build/libs/BlueMapHighlight-*.jar)
+          test "$jar" = "build/libs/BlueMapHighlight-${GITHUB_REF_NAME#v}.jar" \
+            || { echo "tag $GITHUB_REF_NAME does not match $jar (version in build.gradle.kts)"; exit 1; }
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/libs/BlueMapHighlight-*.jar --title "$GITHUB_REF_NAME" --generate-notes

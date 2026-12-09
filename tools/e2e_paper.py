@@ -128,7 +128,8 @@ def prepare(jar, bluemap_jar, client_jar):
         shutil.copy2(client_jar, SERVER / "bluemap" / client_jar.name)
     config = (ROOT / "src/main/resources/config.yml").read_text()
     config = config.replace("rescan-delay: 2", "rescan-delay: 1")
-    config = config.replace("  diamonds:\n    enabled: false", "  diamonds:\n    enabled: true")
+    for layer in ("chests", "diamonds"):
+        config = config.replace(f"  {layer}:\n    enabled: false", f"  {layer}:\n    enabled: true")
     (SERVER / "plugins" / "BlueMapHighlight" / "config.yml").write_text(config)
 
 
@@ -237,6 +238,18 @@ def run(args):
     s.wait_for(r"Done \(", 600, since_start=True)
     check("restart rescans saved changes", wait_until(lambda: (9, 200, 9) in region("chests"), 120))
     check("restart keeps ores", wait_until(lambda: region("diamonds"), 30))
+
+    # reload with diamonds turned off: its data, client layer and marker set go; chests are rescanned
+    plugin_config = SERVER / "plugins" / "BlueMapHighlight" / "config.yml"
+    plugin_config.write_text(plugin_config.read_text().replace(
+        "  diamonds:\n    enabled: true", "  diamonds:\n    enabled: false"))
+    s.send("bmhighlight reload")
+    check("reload drops disabled layer from client", wait_until(lambda: [l["id"] for l in json.loads(
+        (DATA / "config.json").read_text())["layers"]] == ["chests"], 30))
+    check("reload removes its marker set", wait_until(lambda: "bluemap-highlight-diamonds" not in json.loads(
+        get("/maps/world/live/markers.json")), 30))
+    check("reload removes its data", wait_until(lambda: not region("diamonds"), 30))
+    check("reload rescans remaining layer", wait_until(lambda: (9, 200, 9) in region("chests"), 120))
     s.stop()
 
 

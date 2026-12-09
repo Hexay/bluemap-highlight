@@ -19,7 +19,7 @@ excluded-worlds: []
 
 layers:
   chests:
-    enabled: true
+    enabled: false
     name: Chests
     # Block ids (namespace optional). Block states are ignored: every chest matches regardless of facing/type.
     blocks: [chest, trapped_chest, barrel]

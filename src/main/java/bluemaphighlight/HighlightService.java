@@ -128,6 +128,7 @@ final class HighlightService {
     private void start(WorldState ws) {
         try {
             List<RegionPath> changed = ws.restore(store, config.scanFingerprint(), config.layers(), warn);
+            if (config.layers().isEmpty()) return;
             changed.forEach(file -> queueScan(ws, file, RegionScanner.ALL));
             if (!changed.isEmpty()) log.info("Scanning " + changed.size() + " region files of '" + ws.name + "'");
         } catch (IOException | RuntimeException e) {
@@ -158,6 +159,7 @@ final class HighlightService {
 
     /** Worker thread: picks up chunks the server saved since their last scan, whatever changed them. */
     private void scanSaved() {
+        if (config.layers().isEmpty()) return;
         for (WorldState ws : worlds.values()) {
             try {
                 for (RegionPath file : ws.changedFiles()) queueScan(ws, file, ws.scannedAt(file));

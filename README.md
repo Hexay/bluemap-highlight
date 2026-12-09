@@ -41,7 +41,8 @@ but BlueMap.
 1. Get `BlueMapHighlight-<version>.jar` from [Releases](https://github.com/Hexay/bluemap-highlight/releases), or
    [build it](#development).
 2. Put it into `plugins/` next to BlueMap and start the server.
-3. Edit `plugins/BlueMapHighlight/config.yml` and restart the server. Only the `chests` layer is enabled out of the box.
+3. In `plugins/BlueMapHighlight/config.yml`, set `enabled: true` on the layers you want (all are off out of the box,
+   because enabled layers are public), then run `/bmhighlight reload`.
 4. Open the map, open the marker menu and switch the layer on. Zoom in to see outlines.
 
 The first start scans every region file; `/bmhighlight status` shows how many are left. Later starts only scan files
@@ -49,7 +50,7 @@ that changed while the server was down.
 
 ## Configuration
 
-`plugins/BlueMapHighlight/config.yml`, as shipped. Changes apply on the next server start. Changing a layer's `blocks`
+`plugins/BlueMapHighlight/config.yml`, as shipped. Changes apply after `/bmhighlight reload` or a restart. Changing a layer's `blocks`
 or `max-blocks`, or adding or removing a layer, rescans all region files.
 
 ```yaml
@@ -69,7 +70,7 @@ excluded-worlds: []
 
 layers:
   chests:
-    enabled: true
+    enabled: false
     name: Chests
     # Block ids (namespace optional). Block states are ignored: every chest matches regardless of facing/type.
     blocks: [chest, trapped_chest, barrel]
@@ -110,7 +111,8 @@ layers:
 | `layers.<id>.default-visible` | `false` | Whether first-time viewers see the layer without switching it on. |
 | `layers.<id>.max-blocks` | `200000` | Per world. |
 
-An invalid config disables the plugin and names the problem in the server log.
+An invalid config turns highlighting off and names the problem in the server log; fix it and run
+`/bmhighlight reload`.
 
 ## Commands and permissions
 
@@ -118,6 +120,7 @@ An invalid config disables the plugin and names the problem in the server log.
 |---|---|---|
 | `/bmhighlight status` | `bluemaphighlight.admin` | Region files still waiting to be scanned, live-update cost on the server thread, and blocks found per world and layer. |
 | `/bmhighlight scan` | `bluemaphighlight.admin` | Rescans every region file, e.g. after editing a world while the server was off. |
+| `/bmhighlight reload` | `bluemaphighlight.admin` | Re-reads `config.yml`. Layers that were removed disappear from the map; changed layers rescan all region files. |
 
 `bluemaphighlight.admin` defaults to ops.
 
@@ -138,12 +141,13 @@ Results go to `<webroot>/assets/bluemap-highlight/`:
 
 `highlight.js` is registered with BlueMap's web app through BlueMapAPI. It loads the region files near the camera and
 draws one merged mesh per 64×64-block cell and layer inside the layer's marker set, which is why the marker menu
-toggle hides the outlines too. Only cells within `draw-distance` of the camera's target are drawn. The region dots are ordinary BlueMap POI markers. Scan bookkeeping lives in
-`plugins/BlueMapHighlight/state/`, outside the webroot.
+toggle hides the outlines too. Only cells within `draw-distance` of the camera's target are drawn. The region dots
+are ordinary BlueMap POI markers. Scan bookkeeping lives in `plugins/BlueMapHighlight/state/`, outside the webroot.
 
 ## FAQ and limits
 
-**I enabled a layer but see nothing.** Layers are hidden until switched on in the marker menu unless
+**I enabled a layer but see nothing.** Check that `/bmhighlight reload` (or a restart) ran after the edit. Layers are
+hidden until switched on in the marker menu unless
 `default-visible: true`. Outlines only appear closer than `outline-distance`. On a first start, wait for
 `/bmhighlight status` to reach 0 waiting region files.
 
@@ -190,6 +194,8 @@ Needs JDK 21 or newer.
     `node tools/browser_perf.mjs "http://127.0.0.1:8199/#world"`
 - The Node tools find Chrome on `PATH`, or take `--chrome PATH` / `$CHROME`. `--launcher FILE` /
   `$BMH_CHROME_LAUNCHER` starts it through your own wrapper module instead (see `tools/lib/chrome.mjs`).
+- Release: set `version` in `build.gradle.kts`, commit, then push a matching tag (`git tag v0.1.0 && git push origin
+  v0.1.0`). `.github/workflows/release.yml` builds the jar and publishes a GitHub release with it.
 
 ## License
 

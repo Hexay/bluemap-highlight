@@ -12,7 +12,9 @@ import java.util.List;
 public record Layer(int index, String id, String name, List<String> blocks, String color, boolean defaultVisible,
                     int maxBlocks) {
 
+    public static final String MARKER_SET_PREFIX = "bluemap-highlight-";
+
     public String markerSetId() {
-        return "bluemap-highlight-" + id;
+        return MARKER_SET_PREFIX + id;
     }
 }
