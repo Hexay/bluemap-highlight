@@ -3,12 +3,15 @@ version: ${version}
 main: bluemaphighlight.HighlightPlugin
 api-version: "1.21"
 description: Highlights configurable blocks (chests, ores, spawners, ...) as a toggleable 3D layer on BlueMap
+authors: [Hexay]
+website: https://github.com/Hexay/bluemap-highlight
 depend: [BlueMap]
 commands:
   bmhighlight:
-    description: BlueMapHighlight admin commands
-    usage: /bmhighlight <scan|status>
+    description: Shows scan status or rescans every region file
+    usage: /<command> <status|scan>
     permission: bluemaphighlight.admin
 permissions:
   bluemaphighlight.admin:
+    description: Allows /bmhighlight status and /bmhighlight scan
     default: op

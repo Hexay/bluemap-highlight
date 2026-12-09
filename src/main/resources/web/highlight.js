@@ -1,4 +1,4 @@
-// BlueMapHighlight web client: draws highlighted blocks as 3D outlines near the camera (README "Web client").
+// BlueMapHighlight web client: draws highlighted blocks as 3D outlines near the camera (README "How it works").
 (() => {
   "use strict";
   const BASE = "assets/bluemap-highlight/";

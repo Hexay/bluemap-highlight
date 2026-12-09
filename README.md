@@ -1,67 +1,175 @@
 # BlueMapHighlight
 
-Paper plugin that highlights configurable blocks (chests, spawners, ores, …) on [BlueMap](https://bluemap.bluecolored.de)
-as a toggleable 3D layer. Works with Java BlueMap and with bluemap-rs; it only uses BlueMapAPI and the webroot.
+[![Build](https://github.com/Hexay/bluemap-highlight/actions/workflows/build.yml/badge.svg)](https://github.com/Hexay/bluemap-highlight/actions/workflows/build.yml)
 
-- **Near the camera:** glowing block outlines, shown faintly through terrain.
-- **Zoomed out:** one dot per 512×512 region with its block count.
-- **One toggle per layer** in BlueMap's marker menu.
+![Chest and diamond ore outlines on a BlueMap map, then region dots when zoomed out](docs/images/hero.gif)
 
-> **Every enabled layer is public.** Block positions are static files in BlueMap's webroot; anyone who can open the map
-> can download them, toggled on or not. Don't enable layers (e.g. chests) you wouldn't publish.
+A Paper plugin that highlights the blocks you choose (chests, spawners, ores, any block id) on your
+[BlueMap](https://bluemap.bluecolored.de) web map. Each group of blocks is a layer that viewers switch on and off in
+BlueMap's marker menu. The plugin finds the blocks itself, in saved chunks and as the world changes, and needs nothing
+but BlueMap.
+
+> [!WARNING]
+> **Every enabled layer is public.** Block positions are written as static files into BlueMap's webroot. Anyone who
+> can open the map can download them, whether or not the layer is switched on in the menu. Don't enable a layer
+> (chests, spawners, ores on a survival server) whose positions you wouldn't publish.
+
+## Features
+
+- **3D outlines near the camera**: every highlighted block gets a glowing box in its layer's color. Parts hidden behind
+  terrain stay faintly visible, so buried chests and ores show through the ground.
+- **Region dots when zoomed out**: beyond `outline-distance`, each 512×512 region shows one dot per layer, labelled
+  with its block count.
+- **One toggle per layer** in BlueMap's marker menu, hidden or shown by default as you configure.
+- **Whole world, kept current**: existing chunks are read straight from the region files in the background, without
+  loading them. Changes on the running server show up a few seconds later.
+- **Any block**: a layer is a list of block ids with a name and a color, not a fixed set.
+
+![Chest outlines on the surface and diamond ore showing through the ground](docs/images/hero.png)
+
+## Requirements
+
+| | |
+|---|---|
+| Server | Paper 1.21 or newer, including 26.x (tested on 26.3). Not Folia. |
+| Java | 21 or newer |
+| BlueMap | 5.x as a plugin on the same server (tested with 5.29) |
 
 ## Install
 
-1. Build: `./gradlew build` → `build/libs/BlueMapHighlight-<version>.jar` (needs JDK 21+).
-2. Drop it into `plugins/` next to BlueMap and start the server.
-3. Edit `plugins/BlueMapHighlight/config.yml` (layers, colors, outline distance) and restart.
+1. Get `BlueMapHighlight-<version>.jar` from [Releases](https://github.com/Hexay/bluemap-highlight/releases), or
+   [build it](#development).
+2. Put it into `plugins/` next to BlueMap and start the server.
+3. Edit `plugins/BlueMapHighlight/config.yml` and restart the server. Only the `chests` layer is enabled out of the box.
+4. Open the map, open the marker menu and switch the layer on. Zoom in to see outlines.
 
-Commands (`bluemaphighlight.admin`, op by default): `/bmhighlight status`, `/bmhighlight scan` (rescan every region
-file, e.g. after editing the world offline).
+The first start scans every region file; `/bmhighlight status` shows how many are left. Later starts only scan files
+that changed while the server was down.
 
-## How it finds blocks
+## Configuration
+
+`plugins/BlueMapHighlight/config.yml`, as shipped. Changes apply on the next server start. Changing a layer's `blocks`
+or `max-blocks`, or adding or removing a layer, rescans all region files.
+
+```yaml
+# Camera distance (blocks) below which blocks are drawn as 3D outlines; farther out, each 512x512 region shows one dot
+# with its count.
+outline-distance: 400
+
+# Seconds a changed chunk waits before it is rescanned (batches bursts of block updates).
+rescan-delay: 2
+
+# Worlds to skip entirely (Bukkit world names).
+excluded-worlds: []
+
+layers:
+  chests:
+    enabled: true
+    name: Chests
+    # Block ids (namespace optional). Block states are ignored: every chest matches regardless of facing/type.
+    blocks: [chest, trapped_chest, barrel]
+    color: "#ffb020"
+    # Shown when a viewer opens the map for the first time; viewers toggle it in the marker menu after that.
+    default-visible: false
+    # Stop recording this layer in a world once it holds this many blocks (logged once).
+    max-blocks: 200000
+
+  spawners:
+    enabled: false
+    name: Spawners
+    blocks: [spawner, trial_spawner]
+    color: "#ff3060"
+    default-visible: false
+    max-blocks: 50000
+
+  diamonds:
+    enabled: false
+    name: Diamond ore
+    blocks: [diamond_ore, deepslate_diamond_ore]
+    color: "#40e0ff"
+    default-visible: false
+    max-blocks: 500000
+```
+
+| Key | Default | Notes |
+|---|---|---|
+| `outline-distance` | `400` | Minimum 16. Larger values make browsers load and draw more blocks at once. |
+| `rescan-delay` | `2` | Seconds; 0 rescans on the next tick. |
+| `excluded-worlds` | `[]` | Bukkit world names, e.g. `[world_the_end]`. |
+| `layers.<id>` | | The id may use `a-z`, `0-9`, `_` and `-`. Add as many layers as you like, up to 64 enabled. |
+| `layers.<id>.enabled` | `true` | A disabled layer is neither scanned nor published. |
+| `layers.<id>.name` | the id | Label in the marker menu and on region dots. |
+| `layers.<id>.blocks` | required | Block ids; `chest` means `minecraft:chest`. Ids the server doesn't know are reported at startup. |
+| `layers.<id>.color` | `#ffb020` | `#rrggbb`. |
+| `layers.<id>.default-visible` | `false` | Whether first-time viewers see the layer without switching it on. |
+| `layers.<id>.max-blocks` | `200000` | Per world. |
+
+An invalid config disables the plugin and names the problem in the server log.
+
+## Commands and permissions
+
+| Command | Permission | What it does |
+|---|---|---|
+| `/bmhighlight status` | `bluemaphighlight.admin` | Region files still waiting to be scanned, and blocks found per world and layer. |
+| `/bmhighlight scan` | `bluemaphighlight.admin` | Rescans every region file, e.g. after editing a world while the server was off. |
+
+`bluemaphighlight.admin` defaults to ops.
+
+## How it works
 
 | Source | When | Notes |
 |---|---|---|
-| Region files (`.mca`) | Startup, `/bmhighlight scan` | Async, never loads chunks. Only files changed since their last scan; any config change to layers rescans all. Sections whose palette lacks a target block are skipped without unpacking. |
-| Chunk snapshot | Block events (place, break, explode, pistons, fluids, growth, …), after `rescan-delay` | The whole chunk is rescanned, so missed details self-correct. |
-| Chunk snapshot | Chunk unload, new chunks | Catches changes that fire no event (WorldEdit, `/fill`, other plugins). |
+| Region files (`.mca`) | Startup, `/bmhighlight scan` | Read on a background thread; chunks are never loaded. Only files changed since their last scan are read. |
+| Chunk snapshot | A few seconds (`rescan-delay`) after block events: place, break, explosions, pistons, fluids, growth, … | The whole chunk is rescanned, so missed details correct themselves. |
+| Chunk snapshot | Chunk unload, newly generated chunks | Catches changes that fire no event: WorldEdit, `/fill`, other plugins. |
 
-A chunk scanned live is never overwritten by older region-file data in the same session.
-
-Supported chunk formats: 1.13+ (palette-based) including 26.3's `{id}`/bare-name palettes. Pre-1.13 chunks are
-ignored; they get picked up once the server upgrades them.
-
-## Output
-
-Under `<webroot>/assets/bluemap-highlight/`:
+Results go to `<webroot>/assets/bluemap-highlight/`:
 
 - `config.json`: layers, outline distance, map id → world folder
-- `worlds/<world>/index.json`: region → version (cache-busting)
+- `worlds/<world>/index.json`: region → version, for cache busting
 - `worlds/<world>/r.<x>.<z>.json`: `{"<layer>": [x, y, z, x, y, z, …]}`
 - `highlight.js`, `dot-<layer>.svg`
 
-Scan bookkeeping (region file mtimes, config fingerprint) lives in `plugins/BlueMapHighlight/state/`, not the webroot.
+`highlight.js` is registered with BlueMap's web app through BlueMapAPI. It loads the region files near the camera and
+draws one merged mesh per region and layer inside the layer's marker set, which is why the marker menu toggle hides
+the outlines too. The region dots are ordinary BlueMap POI markers. Scan bookkeeping lives in
+`plugins/BlueMapHighlight/state/`, outside the webroot.
 
-## Web client
+## FAQ and limits
 
-`highlight.js` is registered through `WebApp.registerScript`. It takes three.js classes from the webapp's own lowres tiles
-(three is bundled, not global), loads region files within reach of the camera, and builds one merged mesh per region and
-layer (two passes: x-ray and depth-tested). The meshes are children of the layer's BlueMap marker set, so the marker
-menu toggle hides them. The region dots are ordinary POI markers with `minDistance = outline-distance`.
+**I enabled a layer but see nothing.** Layers are hidden until switched on in the marker menu unless
+`default-visible: true`. Outlines only appear closer than `outline-distance`. On a first start, wait for
+`/bmhighlight status` to reach 0 waiting region files.
 
-## Limits
+**Can I restrict a layer to staff?** No. The data is static files next to the map. Protect the whole map (reverse proxy
+with a login) if the positions are sensitive.
 
-- `max-blocks` caps each layer per world. Common blocks (stone, water) make huge files: keep layers to rare blocks.
-- Worlds loaded after BlueMap starts (e.g. Multiverse) are picked up on the next BlueMap reload or server restart.
-- Paper only; not Folia-safe.
+**A change made with WorldEdit or `/fill` isn't showing.** Changes without block events are picked up when the chunk
+unloads, or by `/bmhighlight scan` after a save.
+
+**Can I highlight stone or water?** Keep layers to rare blocks. Every block is a line in a file that browsers
+download and a box they draw; `max-blocks` caps each layer per world and logs once when it is reached.
+
+**A world added by Multiverse is missing.** Worlds loaded after BlueMap starts are picked up on the next
+`/bluemap reload` or server restart.
+
+**Old chunks are missing.** Chunks last saved before Minecraft 1.13 are skipped until the server upgrades them.
+
+**Which platforms?** Paper only. The plugin is not Folia-safe, and there is no Spigot, Fabric or Forge build.
+
+**How do I remove it?** Delete the jar, `plugins/BlueMapHighlight/` and `<webroot>/assets/bluemap-highlight/`.
 
 ## Development
 
-- Unit tests: `./gradlew test`
-- End-to-end on a real Paper 26.3 + BlueMap 5.29 server (downloads both into `run/cache`, needs JDK 25):
-  `JAVA_HOME=~/.jdks/temurin-25 python3 tools/e2e_paper.py [--client minecraft-client-26.3.jar] [--bluemap JAR]`
-- Web client in headless Chrome: start a rendered test scene with `e2e_paper.py --serve` (prints `SERVING` when
-  ready), then `node tools/browser_check.mjs "http://127.0.0.1:8199/#world" <screenshot dir>`. It launches Chrome
-  through bluemap-rs's `tools/webperf/box.mjs` (`--webperf DIR` if bluemap-rs isn't a sibling checkout);
+Needs JDK 21 or newer.
+
+- Build and unit tests: `./gradlew build` → `build/libs/BlueMapHighlight-<version>.jar`
+- End-to-end on a real Paper 26.3 + BlueMap 5.29 server (downloads both into `run/cache`; the server needs JDK 25):
+  `JAVA_HOME=<jdk 25> python3 tools/e2e_paper.py [--client minecraft-client-26.3.jar] [--bluemap JAR]`
+- Web client in headless Chrome (Node 22+): start a rendered test scene with `python3 tools/e2e_paper.py --serve`
+  (prints `SERVING` when ready), then `node tools/browser_check.mjs "http://127.0.0.1:8199/#world" <screenshot dir>`.
   `--no-client` blocks `highlight.js` for a control screenshot.
+- README images, from the same scene (needs gifski or ffmpeg):
+  `node tools/capture_hero.mjs "http://127.0.0.1:8199/#world"`
+- Both Node tools find Chrome on `PATH`, or take `--chrome PATH` / `$CHROME`. `--launcher FILE` /
+  `$BMH_CHROME_LAUNCHER` starts it through your own wrapper module instead (see `tools/lib/chrome.mjs`).

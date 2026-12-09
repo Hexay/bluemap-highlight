@@ -1,11 +1,11 @@
-"""End-to-end check of BlueMapHighlight on a real Paper server with Java BlueMap.
+"""End-to-end check of BlueMapHighlight on a real Paper server with BlueMap.
 
-    python3 tools/e2e_paper.py [--jar build/libs/BlueMapHighlight-0.1.0.jar] [--bluemap JAR] [--keep]
+    python3 tools/e2e_paper.py [--jar JAR] [--bluemap JAR] [--client JAR] [--keep] [--serve]
 
 Downloads Paper and BlueMap into run/cache, starts a fresh server in run/server (JDK 25: $JAVA_HOME or ~/.jdks/temurin-25)
 and checks: region-file backfill (diamond ore of the generated world), live place/break, a change without events
 (/fill) caught on chunk unload, restore after restart, and the files and markers the webapp reads.
-`--bluemap` swaps in another BlueMap Paper jar (e.g. bluemap-rs's).
+`--serve` instead keeps a rendered test scene up for tools/browser_check.mjs and tools/capture_hero.mjs.
 """
 import argparse
 import hashlib
@@ -240,14 +240,21 @@ def run(args):
     s.stop()
 
 
+def built_jar():
+    jars = sorted((ROOT / "build" / "libs").glob("BlueMapHighlight-*.jar"), key=lambda p: p.stat().st_mtime)
+    return jars[-1] if jars else None
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--jar", type=Path, default=ROOT / "build/libs/BlueMapHighlight-0.1.0.jar")
-    p.add_argument("--bluemap", type=Path)
+    p.add_argument("--jar", type=Path, default=built_jar(), help="default: the newest jar in build/libs")
+    p.add_argument("--bluemap", type=Path, help="another BlueMap Paper jar instead of the downloaded one")
     p.add_argument("--client", type=Path, help="minecraft-client-26.3.jar, so BlueMap skips its download")
     p.add_argument("--keep", action="store_true", help="leave run/server for inspection")
     p.add_argument("--serve", action="store_true", help="serve a rendered test scene until terminated")
     args = p.parse_args()
+    if not args.jar:
+        p.error("no jar in build/libs: run ./gradlew build or pass --jar")
     # SIGTERM runs the finally below, which stops the server
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:

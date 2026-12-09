@@ -1,0 +1,44 @@
+name: Bug report
+description: Something is missing, wrong or broken on the map or in the server log
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got instead. Screenshots of the map help.
+    validations:
+      required: true
+  - type: input
+    id: plugin
+    attributes:
+      label: BlueMapHighlight version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Server version
+      description: First line of `/version`
+      placeholder: "Paper 1.21.11-100"
+    validations:
+      required: true
+  - type: input
+    id: bluemap
+    attributes:
+      label: BlueMap version
+      placeholder: "5.29"
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: plugins/BlueMapHighlight/config.yml
+      render: yaml
+  - type: textarea
+    id: log
+    attributes:
+      label: Server log and /bmhighlight status
+      description: Lines mentioning BlueMapHighlight, and errors from the browser console (F12) if the map is affected.
+      render: text

@@ -39,10 +39,6 @@ public final class RegionDots {
         }
     }
 
-    public void removeSets(Collection<BlueMapMap> maps) {
-        for (BlueMapMap map : maps) for (Layer layer : layers) map.getMarkerSets().remove(layer.markerSetId());
-    }
-
     public void update(Collection<BlueMapMap> maps, long regionKey, RegionSummary summary) {
         String id = "r." + WorldIndex.keyX(regionKey) + "." + WorldIndex.keyZ(regionKey);
         for (Layer layer : layers) {
